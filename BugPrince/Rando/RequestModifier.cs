@@ -185,48 +185,51 @@ internal class RequestModifier
                 BugPrinceMod.Instance?.LogError($"Missing scene: {scene}");
         }
 
-        Dictionary<string, (string, CostGroup)> groups = [];
-        foreach (var e in CostGroup.GetProducers())
+        if (RS.AreCostsEnabled)
         {
-            var groupName = e.Key;
-            if (!e.Value.ProduceCostGroup(rb.gs, randomizedScenes.Contains, out var costGroup))
-                continue;
-
-            var priority = costGroup.Priority;
-            foreach (var scene in costGroup.SceneNames)
+            Dictionary<string, (string, CostGroup)> groups = [];
+            foreach (var e in CostGroup.GetProducers())
             {
-                if (groups.TryGetValue(scene, out var pair))
+                var groupName = e.Key;
+                if (!e.Value.ProduceCostGroup(rb.gs, randomizedScenes.Contains, out var costGroup))
+                    continue;
+
+                var priority = costGroup.Priority;
+                foreach (var scene in costGroup.SceneNames)
                 {
-                    var (existingName, existingGroup) = pair;
-                    var existingPriority = existingGroup.Priority;
-                    if (priority == existingPriority)
-                        throw new ArgumentException(
-                            $"Cost groups '{existingName}' and '{groupName}' conflict on scene '{scene}'"
-                        );
-                    else if (priority > existingPriority)
+                    if (groups.TryGetValue(scene, out var pair))
+                    {
+                        var (existingName, existingGroup) = pair;
+                        var existingPriority = existingGroup.Priority;
+                        if (priority == existingPriority)
+                            throw new ArgumentException(
+                                $"Cost groups '{existingName}' and '{groupName}' conflict on scene '{scene}'"
+                            );
+                        else if (priority > existingPriority)
+                            groups[scene] = (groupName, costGroup);
+                    }
+                    else
                         groups[scene] = (groupName, costGroup);
                 }
-                else
-                    groups[scene] = (groupName, costGroup);
             }
+
+            foreach (var e in groups)
+            {
+                var scene = e.Key;
+                var (name, group) = e.Value;
+                RandoInterop.LS!.CostGroups[name] = group;
+                RandoInterop.LS.CostGroupsByScene[scene] = name;
+            }
+
+            List<(string, CostGroup)> ordered =
+            [
+                .. RandoInterop.LS!.CostGroups.Select(e => (e.Key, e.Value)).OrderBy(p => p.Key),
+            ];
+
+            Random r = new(rb.gs.Seed + 17);
+            WeightedRandomSort(ordered, r);
+            RandoInterop.LS.CostGroupProgression = [.. ordered.Select(p => p.Item1)];
         }
-
-        foreach (var e in groups)
-        {
-            var scene = e.Key;
-            var (name, group) = e.Value;
-            RandoInterop.LS!.CostGroups[name] = group;
-            RandoInterop.LS.CostGroupsByScene[scene] = name;
-        }
-
-        List<(string, CostGroup)> ordered =
-        [
-            .. RandoInterop.LS!.CostGroups.Select(e => (e.Key, e.Value)).OrderBy(p => p.Key),
-        ];
-
-        Random r = new(rb.gs.Seed + 17);
-        WeightedRandomSort(ordered, r);
-        RandoInterop.LS.CostGroupProgression = [.. ordered.Select(p => p.Item1)];
 
         if (rb.gs.PoolSettings.Relics)
         {
@@ -236,7 +239,7 @@ internal class RequestModifier
 
         if (rb.gs.PoolSettings.Keys && RS.AreCostsEnabled)
         {
-            var neededCoins = RandoInterop.LS.GetItemCount(CostType.Coins);
+            var neededCoins = RandoInterop.LS!.GetItemCount(CostType.Coins);
             if (neededCoins > 0)
             {
                 rb.AddItemByName(CoinItem.ITEM_NAME, neededCoins + RS.CoinTolerance);
@@ -246,7 +249,7 @@ internal class RequestModifier
                 );
             }
 
-            var neededGems = RandoInterop.LS.GetItemCount(CostType.Gems);
+            var neededGems = RandoInterop.LS!.GetItemCount(CostType.Gems);
             if (neededGems > 0)
             {
                 rb.AddItemByName(GemItem.ITEM_NAME, neededGems + RS.GemTolerance);

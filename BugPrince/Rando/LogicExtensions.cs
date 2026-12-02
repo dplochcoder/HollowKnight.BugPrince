@@ -27,7 +27,7 @@ internal static class LogicExtensions
     internal static bool TryGetInner<T>(this VariableResolver self, out T inner)
     {
         VariableResolver? v = self;
-        while (self != null)
+        while (v != null)
         {
             if (v is T t)
             {
@@ -35,7 +35,7 @@ internal static class LogicExtensions
                 return true;
             }
 
-            v = self.Inner;
+            v = v.Inner;
         }
 
         inner = default;
